@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Trip Organizer</title>
+    <style>
+        body { font-family: 'Segoe UI', Arial, sans-serif; margin: 2em; background: #f7f9fa; }
+        h1 { color: #2a5d9f; }
+        form { background: #fff; padding: 2em; border-radius: 8px; box-shadow: 0 2px 8px #0001; max-width: 400px; margin-bottom: 2em; }
+        label { margin: 1em 0 0.5em 0; font-weight: 500; }
+        input, button { width: 100%; padding: 0.5em; margin-bottom: 1em; border-radius: 4px; border: 1px solid #ccc; }
+        button { background: #2a5d9f; color: #fff; font-weight: bold; border: none; cursor: pointer; transition: background 0.2s; }
+        button:hover { background: #17406a; }
+        #result { margin-top: 2em; }
+        .loading { color: #2a5d9f; font-weight: bold; }
+        .plan-section { background: #fff; border-radius: 8px; box-shadow: 0 2px 8px #0001; padding: 1.5em; margin-bottom: 2em; }
+        .plan-section h2 { color: #17406a; margin-top: 0; }
+        ul { padding-left: 1.2em; }
+        .itinerary-day { margin-bottom: 1em; }
+        .error { color: #b30000; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <h1>Trip Organizer</h1>
+    <form id="tripForm">
+        <label>Start Location:
+            <input type="text" id="start_location" required autocomplete="off">
+        </label>
+        <label>Destination Country:
+            <input type="text" id="destination_country" required autocomplete="off">
+        </label>
+        <label>Start Date:
+            <input type="date" id="start_date" required>
+        </label>
+        <label>End Date:
+            <input type="date" id="end_date" required>
+        </label>
+        <button type="submit">Plan Trip</button>
+    </form>
+    <div id="result"></div>
+    <script>
+        // Preserve last inputted data
+        const fields = ["start_location", "destination_country", "start_date", "end_date"];
+        window.onload = function() {
+            fields.forEach(f => {
+                if(localStorage.getItem(f)) {
+                    document.getElementById(f).value = localStorage.getItem(f);
+                }
+            });
+        };
+
+        function renderPlan(result) {
+            if(result.llm_error) {
+                return `<div class="error">Error: ${result.llm_error}<br><pre>${result.raw_response ? result.raw_response : ''}</pre></div>`;
+            }
+            let html = '';
+            if(result.cities && result.cities.length) {
+                html += `<div class="plan-section"><h2>Cities to Visit</h2><ul>`;
+                result.cities.forEach(city => html += `<li>${city}</li>`);
+                html += `</ul></div>`;
+            }
+            if(result.flights && result.flights.length) {
+                html += `<div class="plan-section"><h2>Flights</h2><ul>`;
+                result.flights.forEach(f => html += `<li>${f.from} → ${f.to} on ${f.date} (${f.price} USD)</li>`);
+                html += `</ul></div>`;
+            }
+            if(result.hotels && result.hotels.length) {
+                html += `<div class="plan-section"><h2>Hotels</h2><ul>`;
+                result.hotels.forEach(h => html += `<li>${h.hotel} in ${h.city} (${h.price} USD, ${h.dates[0]} to ${h.dates[1]})</li>`);
+                html += `</ul></div>`;
+            }
+            if(result.itinerary && result.itinerary.length) {
+                html += `<div class="plan-section"><h2>Itinerary</h2>`;
+                result.itinerary.forEach(day => {
+                    html += `<div class="itinerary-day"><strong>Day ${day.day} - ${day.city}:</strong> <ul>`;
+                    (day.places || []).forEach(place => html += `<li>${place}</li>`);
+                    html += `</ul></div>`;
+                });
+                html += `</div>`;
+            }
+            return html || '<div class="error">No plan found.</div>';
+        }
+
+        document.getElementById('tripForm').onsubmit = async function(e) {
+            e.preventDefault();
+            // Save last inputted data
+            fields.forEach(f => localStorage.setItem(f, document.getElementById(f).value));
+            document.getElementById('result').innerHTML = '<div class="loading">Creating your trip plan...</div>';
+            const data = {
+                start_location: document.getElementById('start_location').value,
+                destination_country: document.getElementById('destination_country').value,
+                start_date: document.getElementById('start_date').value,
+                end_date: document.getElementById('end_date').value
+            };
+            try {
+                const res = await fetch('http://localhost:8000/plan_trip', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+                const result = await res.json();
+                document.getElementById('result').innerHTML = renderPlan(result);
+            } catch (err) {
+                document.getElementById('result').innerHTML = `<div class="error">Error: ${err}</div>`;
+            }
+        };
+    </script>
+</body>
+</html>
